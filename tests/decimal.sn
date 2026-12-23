@@ -1,13 +1,10 @@
-// اختبار: تفاضلي
-// أهداف: arm64-darwin,x86_64-linux
-// خروج: 0
-// نظير: tests/ar/math/decimal.sn
 // decimal: 0.1 + 0.2 is exactly 0.3; the scale is kept as written
 // (1.50) and 1.5 equals 1.50; products add scales; parsing with an
 // exponent and rejected text; division to a scale with each rounding mode
 // (2/3 and -2/3; 2.5 and -2.5 to an integer under half-even, half away from
 // zero, toward zero, floor and ceiling); rounding to fewer and more digits;
 // normalizing trailing zeros; very small and very large values.
+import std.debug.assert;
 import decimal;
 import std.text.compare;
 
@@ -33,60 +30,94 @@ def check_round(text: string, mode: decimal_rounding, want: string): bool {
     return texts_equal(&got, &want);
 }
 
-def main(): int {
+@@test
+def a_decimal_sum_is_exact(): unit {
     let sum: decimal = dec("0.1") + dec("0.2");
-    if (!is_text(&sum, "0.3") || !(sum == dec("0.3"))) { return 1; };
-    let price: decimal = dec("1.50");
-    if (!is_text(&price, "1.50") || decimal_scale(&price) != 2) { return 2; };
-    if (!(price == dec("1.5")) || decimal_cmp(&price, &dec("1.49")) != 1) { return 3; };
-    let total: decimal = price * dec("3.25");
-    if (!is_text(&total, "4.8750")) { return 4; };
-    let small: decimal = dec("-5e-3");
-    if (!is_text(&small, "-0.005")) { return 5; };
-    let big: decimal = dec("1.25E3");
-    if (!is_text(&big, "1250")) { return 6; };
-    let bad: vector string = ["", ".5", "1.", "1e", "--1", "1.2.3", "1e+", "abc", "1 "];
-    for t in &bad { match parse_decimal(t) with | option.some(_) -> { return 7; } | option.none -> {}; }
+    assert(is_text(&sum, "0.3"));
+    assert(sum == dec("0.3"));
+}
 
+@@test
+def the_scale_is_kept_as_written(): unit {
+    let price: decimal = dec("1.50");
+    assert(is_text(&price, "1.50"));
+    assert(decimal_scale(&price) == 2);
+    assert(price == dec("1.5"));
+    assert(decimal_cmp(&price, &dec("1.49")) == 1);
+    let total: decimal = price * dec("3.25");
+    assert(is_text(&total, "4.8750"));
+}
+
+@@test
+def exponents_are_read(): unit {
+    let small: decimal = dec("-5e-3");
+    assert(is_text(&small, "-0.005"));
+    let big: decimal = dec("1.25E3");
+    assert(is_text(&big, "1250"));
+}
+
+@@test
+def malformed_text_is_rejected(): unit {
+    let bad: vector string = ["", ".5", "1.", "1e", "--1", "1.2.3", "1e+", "abc", "1 "];
+    for t in &bad { match parse_decimal(t) with | option.some(_) -> { assert(false); } | option.none -> { }; }
+}
+
+@@test
+def division_rounds_as_asked(): unit {
     let two: decimal = dec("2");
     let three: decimal = dec("3");
     let q: decimal = decimal_div(&two, &three, 5, decimal_rounding.half_even());
-    if (!is_text(&q, "0.66667")) { return 8; };
+    assert(is_text(&q, "0.66667"));
     let q_down: decimal = decimal_div(&two, &three, 5, decimal_rounding.toward_zero());
-    if (!is_text(&q_down, "0.66666")) { return 9; };
+    assert(is_text(&q_down, "0.66666"));
     let minus_two: decimal = -two;
     let nq: decimal = decimal_div(&minus_two, &three, 2, decimal_rounding.floor());
-    if (!is_text(&nq, "-0.67")) { return 10; };
+    assert(is_text(&nq, "-0.67"));
     let nq_up: decimal = decimal_div(&minus_two, &three, 2, decimal_rounding.ceiling());
-    if (!is_text(&nq_up, "-0.66")) { return 11; };
+    assert(is_text(&nq_up, "-0.66"));
     let scaled: decimal = decimal_div(&dec("1.000"), &dec("0.008"), 1, decimal_rounding.half_even());
-    if (!is_text(&scaled, "125.0")) { return 12; };
+    assert(is_text(&scaled, "125.0"));
+}
 
-    if (!check_round("2.5", decimal_rounding.half_even(), "2")) { return 13; };
-    if (!check_round("3.5", decimal_rounding.half_even(), "4")) { return 14; };
-    if (!check_round("-2.5", decimal_rounding.half_even(), "-2")) { return 15; };
-    if (!check_round("2.5", decimal_rounding.half_away_from_zero(), "3")) { return 16; };
-    if (!check_round("-2.5", decimal_rounding.half_away_from_zero(), "-3")) { return 17; };
-    if (!check_round("2.7", decimal_rounding.toward_zero(), "2")) { return 18; };
-    if (!check_round("-2.7", decimal_rounding.toward_zero(), "-2")) { return 19; };
-    if (!check_round("-2.1", decimal_rounding.floor(), "-3")) { return 20; };
-    if (!check_round("2.1", decimal_rounding.ceiling(), "3")) { return 21; };
-    if (!check_round("2.4999", decimal_rounding.half_away_from_zero(), "2")) { return 22; };
+@@test
+def every_rounding_mode(): unit {
+    assert(check_round("2.5", decimal_rounding.half_even(), "2"));
+    assert(check_round("3.5", decimal_rounding.half_even(), "4"));
+    assert(check_round("-2.5", decimal_rounding.half_even(), "-2"));
+    assert(check_round("2.5", decimal_rounding.half_away_from_zero(), "3"));
+    assert(check_round("-2.5", decimal_rounding.half_away_from_zero(), "-3"));
+    assert(check_round("2.7", decimal_rounding.toward_zero(), "2"));
+    assert(check_round("-2.7", decimal_rounding.toward_zero(), "-2"));
+    assert(check_round("-2.1", decimal_rounding.floor(), "-3"));
+    assert(check_round("2.1", decimal_rounding.ceiling(), "3"));
+    assert(check_round("2.4999", decimal_rounding.half_away_from_zero(), "2"));
+}
 
+@@test
+def rounding_to_fewer_and_more_digits(): unit {
     let pi: decimal = dec("3.14159");
     let pi2: decimal = decimal_round(&pi, 2, decimal_rounding.half_even());
-    if (!is_text(&pi2, "3.14")) { return 23; };
+    assert(is_text(&pi2, "3.14"));
     let pi7: decimal = decimal_round(&pi, 7, decimal_rounding.half_even());
-    if (!is_text(&pi7, "3.1415900")) { return 24; };
+    assert(is_text(&pi7, "3.1415900"));
+}
+
+@@test
+def trailing_zeros_are_removed(): unit {
     let trailing: decimal = decimal_normalize(&dec("100.2500"));
-    if (!is_text(&trailing, "100.25")) { return 25; };
+    assert(is_text(&trailing, "100.25"));
     let zero: decimal = decimal_normalize(&dec("-0.000"));
-    if (!is_text(&zero, "0") || !decimal_is_zero(&zero)) { return 26; };
+    assert(is_text(&zero, "0"));
+    assert(decimal_is_zero(&zero));
+}
+
+@@test
+def very_small_and_very_large_values(): unit {
     let tiny: decimal = dec("0.000000000000000000000000000001");
     let huge: decimal = dec("1000000000000000000000000000000");
     let one: decimal = tiny * huge;
-    if (!(one == dec("1"))) { return 27; };
+    assert(one == dec("1"));
     let diff: decimal = dec("10") - dec("10.01");
-    if (!is_text(&diff, "-0.01") || !decimal_is_negative(&diff)) { return 28; };
-    return 0;
+    assert(is_text(&diff, "-0.01"));
+    assert(decimal_is_negative(&diff));
 }

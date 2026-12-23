@@ -1,0 +1,46 @@
+// Exact arithmetic. The expected results are those of the decimal module of
+// CPython 3.13 with a precision of 200 digits, which rounds none of them.
+import std.debug.assert;
+import std.debug.location;
+import std.process.panic;
+import bigint.big_integer;
+import decimal;
+
+def parsed(text: string): decimal {
+    match parse_decimal(&text) with | option.some(value) -> { return value; } | option.none -> { panic("a valid number was refused"); };
+}
+
+@@track_caller
+def arithmetic(a: string, b: string, sum: string, difference: string, product: string, _place: source_location): unit {
+    let x: decimal = parsed(a);
+    let y: decimal = parsed(b);
+    assert(decimal_to_text(&decimal_add(&x, &y)) == sum);
+    assert(decimal_to_text(&decimal_add(&y, &x)) == sum);
+    assert(decimal_to_text(&decimal_sub(&x, &y)) == difference);
+    assert(decimal_to_text(&decimal_neg(&decimal_sub(&y, &x))) == difference);
+    assert(decimal_to_text(&decimal_mul(&x, &y)) == product);
+}
+
+@@test
+def sums_differences_and_products(): unit {
+    arithmetic("1.1", "2.25", "3.35", "-1.15", "2.475");
+    arithmetic("-0.001", "0.001", "0.000", "-0.002", "-0.000001");
+    arithmetic("99999999999999999999.99", "0.01", "100000000000000000000.00", "99999999999999999999.98", "999999999999999999.9999");
+    arithmetic("-12.50", "4", "-8.50", "-16.50", "-50.00");
+    // Zero has no sign here; CPython writes this product as -0.00.
+    arithmetic("0", "-3.14", "-3.14", "3.14", "0.00");
+    arithmetic("123456789012345678901234567890.123456789", "-987654321098765432109876543210.987654321", "-864197532086419753208641975320.864197532", "1111111110111111111011111111101.111111110", "-121932631137021795226185032733866788594487120865336229233322.374638011112635269");
+}
+
+@@test
+def sign_and_parts(): unit {
+    let value: decimal = parsed("-12.50");
+    assert(decimal_to_text(&decimal_neg(&value)) == "12.50");
+    assert(decimal_to_text(&decimal_abs(&value)) == "12.50");
+    assert(decimal_to_text(&decimal_abs(&parsed("12.50"))) == "12.50");
+    assert(decimal_to_text(&decimal_neg(&parsed("0.00"))) == "0.00");
+    assert(big_to_text(&decimal_coefficient(&value)) == "-1250");
+    assert(decimal_scale(&value) == 2);
+    let made: decimal = decimal_from_big(decimal_coefficient(&value), 3);
+    assert(decimal_to_text(&made) == "-1.250");
+}
