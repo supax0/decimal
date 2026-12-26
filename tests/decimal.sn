@@ -4,9 +4,9 @@
 // (2/3 and -2/3; 2.5 and -2.5 to an integer under half-even, half away from
 // zero, toward zero, floor and ceiling); rounding to fewer and more digits;
 // normalizing trailing zeros; very small and very large values.
-import std.debug.assert;
+import std.panicking;
 import decimal;
-import std.text.compare;
+import std.str.traits;
 
 def dec(text: string): decimal {
     match parse_decimal(&text) with
